@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* 意味で名前を付けた色。値は下の :root で定義し、OS のダークモードで切り替える */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-side: var(--side);
+  --font-sans: "Inter", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f5f6fa;
+  --surface: #ffffff;
+  --subtle: #f1f3f8;
+  --line: #e3e6ee;
+  --ink: #0f172a;
+  --muted: #5b6478;
+  --faint: #8a93a6;
+  --accent: #4f46e5;
+  --accent-ink: #4338ca;
+  --side: #0f1424;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #0b0e17;
+    --surface: #131826;
+    --subtle: #1a2030;
+    --line: #262d3f;
+    --ink: #e8ebf3;
+    --muted: #a0a8bb;
+    --faint: #6d768b;
+    --accent: #818cf8;
+    --accent-ink: #a5b4fc;
+    --side: #080a12;
+  }
+}
+
+@layer components {
+  .btn { @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium whitespace-nowrap text-ink shadow-xs transition hover:bg-subtle focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none disabled:opacity-50; }
+  .btn-sm { @apply h-7 rounded-md px-2.5 text-xs; }
+  .btn-primary { @apply border-accent bg-accent text-white hover:bg-accent-ink dark:text-slate-950; }
+  .btn-danger { @apply text-rose-600 hover:border-rose-300 hover:bg-rose-500/10 dark:text-rose-400; }
+  .input { @apply h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-xs transition placeholder:text-faint focus:border-accent focus:ring-3 focus:ring-accent/20 focus:outline-none; }
+  textarea.input { @apply h-auto py-2; }
+  .link { @apply font-medium text-accent-ink hover:underline; }
+  .card { @apply rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgb(15_23_42/0.04)]; }
+  .tile { @apply inline-flex flex-none items-center justify-center rounded-lg bg-white ring-1 ring-slate-900/8 dark:ring-white/10; }
+}
