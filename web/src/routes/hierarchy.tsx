@@ -14,7 +14,7 @@ function Hierarchy() {
   const nodes = [
     ...all.sites.map((s) => ({ id: s.id, label: s.name, table: 'sites', sub: s.address })),
     ...all.devices.map((d) => ({ id: d.id, label: d.name, table: 'devices', status: d.status, sub: d.os, icon: rowIcon('devices', d) })),
-    ...all.vms.map((v) => ({ id: v.id, label: v.name, table: 'vms', status: v.status, sub: v.os, icon: rowIcon('vms', v) })),
+    ...all.vms.map((v) => ({ id: v.id, label: v.name, table: 'vms', kind: v.kind.toUpperCase(), status: v.status, sub: v.os, icon: rowIcon('vms', v) })),
     ...all.containers.map((c) => ({ id: c.id, label: app(c.app_id) ? `${c.name} (${app(c.app_id).name})` : c.name, table: 'containers', status: c.state, sub: c.image, icon: rowIcon('containers', c) ?? rowIcon('apps', app(c.app_id)) })),
     ...bare.map((a) => ({ id: a.id, label: a.name, table: 'apps', sub: a.url || a.process, icon: rowIcon('apps', a) })),
   ]
@@ -38,7 +38,7 @@ function Hierarchy() {
     .filter((e) => e.source && e.target)
   return (
     <>
-      <PageHeader title="階層図" sub="サイト → デバイス → VM → コンテナ / アプリ(コンテナ以外で動くもの)。ノードをクリックで詳細へ" />
+      <PageHeader title="階層図" sub="サイト → デバイス → VM / LXC → コンテナ / アプリ(コンテナ以外で動くもの)。ノードをクリックで詳細へ" />
       <Graph nodes={nodes} edges={[...edges, ...deps]} align="UL" />
     </>
   )

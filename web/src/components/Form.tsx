@@ -1,26 +1,54 @@
 import { useState } from 'react'
-import { useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { Check, CircleAlert, KeyRound, Save } from 'lucide-react'
 import { api } from '../api'
-import type { Resource } from '../resources'
+import type { Field, Resource } from '../resources'
 import { resources } from '../resources'
 import { iconUrl, rowIcon, slugs } from '../icons'
 import { Logo } from './Icon'
 import { Combobox } from './Combobox'
 
-// row があれば編集(PATCH)、なければ init を初期値に作成(POST)。初期値から変わった列だけ送る
-export function Form({ res, row, init, all }: { res: Resource; row?: any; init?: Record<string, unknown>; all: Record<string, any[]> }) {
-  const [vals, setVals] = // 新規時は select(not null の列挙)を先頭の選択肢で初期化し、表示と保存を一致させる
-  useState<Record<string, any>>(row ?? { ...Object.fromEntries(res.fields.filter((f) => f.type === 'select').map((f) => [f.key, f.options![0]])), ...init })
+type Vals = Record<string, any>
+type Scope = NonNullable<Field['scope']>[number]
+const scopeKey = (s: Scope, r: any, all: Record<string, any[]>) => (s.get ? s.get(r, all) : r[s.by]) ?? null
+export const fits = (f: Field, r: any, v: Vals, all: Record<string, any[]>) => !f.scope?.some((s) => v[s.by] && scopeKey(s, r, all) !== v[s.by])
+
+// k を x にした入力値。相方を外し、選んだ候補から空の親を埋め、絞り込みに合わなくなった ref を外す
+export function apply(fields: Field[], all: Record<string, any[]>, v: Vals, k: string, x: unknown): Vals {
+  const n = { ...v, [k]: x }
+  const f = fields.find((g) => g.key === k)
+  if (x && f?.excl) n[f.excl] = null
+  const r = x && f?.ref ? all[f.ref]?.find((c) => c.id === x) : undefined
+  for (const s of (r && f!.scope) || []) {
+    const p = scopeKey(s, r, all)
+    if (!n[s.by] && p != null) n[s.by] = p
+  }
+  for (const g of fields) {
+    const c = g.scope && n[g.key] ? all[g.ref!]?.find((c) => c.id === n[g.key]) : undefined
+    if (c && !fits(g, c, n, all)) n[g.key] = null
+  }
+  return n
+}
+
+// row があれば編集(PATCH)、なければ init を初期値に作成(POST)。初期値から変わった列だけ送る。作成後は back(追加元)か作成した行へ移る
+export function Form({ res, row, init, back, all }: { res: Resource; row?: any; init?: Record<string, unknown>; back?: { table: string; id: string; hash: string }; all: Record<string, any[]> }) {
+  const [vals, setVals] = useState<Vals>(() =>
+    row ??
+    // 新規時は select(not null の列挙)を先頭の選択肢で初期化し、表示と保存を一致させる。init(関連の「追加」など)からも親を埋める
+    Object.entries(init ?? {}).reduce((v, [k, x]) => apply(res.fields, all, v, k, x), Object.fromEntries(res.fields.filter((f) => f.type === 'select').map((f) => [f.key, f.options![0]]))),
+  )
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [again, setAgain] = useState(false)
+  const [created, setCreated] = useState<{ id: string; label: string } | null>(null)
   const router = useRouter()
   const navigate = useNavigate()
-  const set = (k: string, v: unknown) => (setVals((s) => ({ ...s, [k]: v })), setSaved(false))
+  const set = (k: string, v: unknown) => (setVals((s) => apply(res.fields, all, s, k, v)), setSaved(false))
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
+    const form = e.currentTarget
     setError('')
     const missing = res.fields.find((f) => f.required && (vals[f.key] == null || vals[f.key] === ''))
     if (missing) return setError(`${missing.label} は必須です`)
@@ -38,8 +66,14 @@ export function Form({ res, row, init, all }: { res: Resource; row?: any; init?:
         await router.invalidate()
         setSaved(true)
       } else {
-        const created = await api({ data: { method: 'POST', path: `/api/${res.table}`, body } })
-        await navigate({ to: '/r/$table/$id', params: { table: res.table, id: created.id } })
+        const made = await api({ data: { method: 'POST', path: `/api/${res.table}`, body } })
+        const dest = back ?? { table: res.table, id: made.id, hash: '' }
+        if (!again) return void (await navigate({ to: '/r/$table/$id', params: { table: dest.table, id: dest.id }, hash: dest.hash || undefined }))
+        // 続けて追加: 参照と選択肢は引き継ぎ、名前などは空にして先頭の項目から打ち直せるようにする
+        setVals(Object.fromEntries(res.fields.filter((f) => f.type === 'ref' || f.type === 'select').map((f) => [f.key, vals[f.key]])))
+        setCreated({ id: made.id, label: res.label(made, all) })
+        await router.invalidate()
+        form.querySelector<HTMLElement>('input:not(:disabled), textarea')?.focus()
       }
     } catch (err) {
       setError((err as Error).message)
@@ -67,7 +101,7 @@ export function Form({ res, row, init, all }: { res: Resource; row?: any; init?:
           } else if (f.type === 'select' || f.type === 'ref') {
             const opts: [string, string][] = f.type === 'select'
               ? f.options!.map((o) => [o, o])
-              : [['', '未設定'], ...(all[f.ref!] ?? []).map((r): [string, string] => [r.id, resources[f.ref!].label(r, all)])]
+              : [['', '未設定'], ...(all[f.ref!] ?? []).filter((r) => r.id === v || fits(f, r, vals, all)).map((r): [string, string] => [r.id, resources[f.ref!].label(r, all)])]
             input = <Combobox value={v ?? ''} opts={opts} onChange={(x) => set(f.key, x || null)} labelledBy={`f-${f.key}`} />
           } else if (f.type === 'number') {
             input = <input className="input tabular-nums" type="number" value={v ?? ''} onChange={(e) => set(f.key, e.target.value === '' ? null : Number(e.target.value))} />
@@ -91,17 +125,30 @@ export function Form({ res, row, init, all }: { res: Resource; row?: any; init?:
           } else {
             input = <input className="input" value={v ?? ''} onChange={(e) => set(f.key, e.target.value)} />
           }
+          const by = f.scope?.filter((s) => vals[s.by]).map((s) => res.fields.find((g) => g.key === s.by)?.label).join('・')
           return (
             <label key={f.key} className={`block ${wide ? 'col-span-full' : ''}`}>
-              <span id={`f-${f.key}`} className="mb-1.5 block text-[13px] font-medium text-muted">{f.label}{f.required && <span className="ml-0.5 text-rose-500">*</span>}</span>
+              <span id={`f-${f.key}`} className="mb-1.5 block text-[13px] font-medium text-muted">
+                {f.label}{f.required && <span className="ml-0.5 text-rose-500">*</span>}
+                {by && <span className="ml-1.5 text-xs font-normal text-faint">{by}で絞り込み</span>}
+              </span>
               {input}
             </label>
           )
         })}
       </div>
       <div className="flex items-center justify-end gap-3 rounded-b-xl border-t border-line bg-subtle/50 px-5 py-3 md:px-6">
-        {saved && <span className="flex items-center gap-1 text-sm text-emerald-600 dark:text-emerald-400"><Check className="size-4" />保存しました</span>}
-        <button type="submit" className="btn btn-primary" disabled={busy}><Save className="size-4" />{row ? '保存' : '作成'}</button>
+        <span role="status" className="mr-auto flex items-center gap-1 text-sm text-emerald-600 empty:hidden dark:text-emerald-400">
+          {saved && <><Check className="size-4" />保存しました</>}
+          {created && <><Check className="size-4" />「<Link to="/r/$table/$id" params={{ table: res.table, id: created.id }} className="underline">{created.label}</Link>」を作成しました</>}
+        </span>
+        {back && <Link to="/r/$table/$id" params={{ table: back.table, id: back.id }} hash={back.hash || undefined} className="btn">戻る</Link>}
+        {!row && (
+          <label className="flex items-center gap-1.5 text-sm text-muted">
+            <input type="checkbox" className="size-4 accent-accent" checked={again} onChange={(e) => setAgain(e.target.checked)} />続けて追加
+          </label>
+        )}
+        <button type="submit" className="btn btn-primary" disabled={busy}><Save className="size-4" />{row ? '保存' : back && !again ? '作成して戻る' : '作成'}</button>
       </div>
     </form>
   )

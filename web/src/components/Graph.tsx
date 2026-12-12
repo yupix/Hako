@@ -6,7 +6,8 @@ import { resources } from '../resources'
 import { RES_ICON } from './Icon'
 import { toneName } from './ui'
 
-export type GNode = { id: string; label: string; table: string; parentId?: string; icon?: string; status?: string; sub?: string }
+// kind: 2 行目に出す種別(既定はリソース名。VM / LXC を見分けるのに使う)
+export type GNode = { id: string; label: string; table: string; kind?: string; parentId?: string; icon?: string; status?: string; sub?: string }
 // dashed: 依存などの補助線。破線で描き、レイアウトには使わない。普段は隠し、両端か members のノードにホバー/フォーカスしたときだけ出す
 export type GEdge = { id: string; source: string; target: string; label?: string; dashed?: boolean; members?: string[] }
 
@@ -173,7 +174,7 @@ export function Graph({ nodes, edges, align }: { nodes: GNode[]; edges: GEdge[];
   }
   const setFocus = (b: Box) => {
     focus.current = b.id
-    setSaid(`${b.label}、${resources[b.table]?.title ?? ''}${b.sub ? `、${b.sub}` : ''}`)
+    setSaid(`${b.label}、${b.kind ?? resources[b.table]?.title ?? ''}${b.sub ? `、${b.sub}` : ''}`)
     const { x, y, z } = view.current
     const { w, h } = size.current
     const sx = b.x * z + x
@@ -341,7 +342,7 @@ export function Graph({ nodes, edges, align }: { nodes: GNode[]; edges: GEdge[];
       let t = texts.get(b.id)
       if (!t) {
         const max = b.w - 24 - 42 - (b.status ? 18 : 0)
-        t = [fit(b.label, max, F1), fit(`${resources[b.table]?.title ?? ''}${b.sub ? ` · ${b.sub}` : ''}`, max, F2)]
+        t = [fit(b.label, max, F1), fit(`${b.kind ?? resources[b.table]?.title ?? ''}${b.sub ? ` · ${b.sub}` : ''}`, max, F2)]
         texts.set(b.id, t)
       }
       ctx.font = F1

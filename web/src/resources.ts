@@ -7,6 +7,10 @@ export type Field = {
   required?: boolean
   list?: boolean
   readonly?: boolean
+  // ref の候補を他の入力で絞る: by が入っていれば get(候補)(既定は候補[by])が一致するものだけ出す。候補を選ぶと空の by を埋める
+  scope?: { by: string; get?: (row: any, refs: Record<string, any[]>) => unknown }[]
+  // 選んだら外す相方(vm_id と device_id はどちらか一方だけ)
+  excl?: string
 }
 export type Resource = {
   table: string
@@ -23,6 +27,9 @@ const name: Field = { key: 'name', label: '名前', type: 'text', required: true
 const ref = (key: string, label: string, table: string, required?: boolean): Field => ({ key, label, type: 'ref', ref: table, required, list: true })
 const find = (refs: Record<string, any[]>, table: string, id: string | null) => refs[table]?.find((r) => r.id === id)
 const byName = (row: any) => row.name
+const tenant = [{ by: 'tenant_id' }]
+const vm = (scope?: Field['scope']): Field => ({ ...ref('vm_id', 'VM', 'vms'), excl: 'device_id', scope })
+const dev = (scope?: Field['scope']): Field => ({ ...ref('device_id', 'デバイス', 'devices'), excl: 'vm_id', scope })
 const icon: Field = { key: 'icon', label: 'アイコン', type: 'icon', list: false }
 // 一覧では installed_at は使用年数、warranty_until は保証バッジで表示(Table.tsx)
 const lifecycle: Field[] = [
@@ -37,7 +44,7 @@ export const resources: Record<string, Resource> = {
     related: [
       { table: 'sites', fk: 'tenant_id', title: 'サイト' },
       { table: 'devices', fk: 'tenant_id', title: 'デバイス' },
-      { table: 'vms', fk: 'tenant_id', title: 'VM' },
+      { table: 'vms', fk: 'tenant_id', title: 'VM / LXC' },
       { table: 'prefixes', fk: 'tenant_id', title: 'プレフィックス' },
       { table: 'ip_addresses', fk: 'tenant_id', title: 'IP アドレス' },
       { table: 'dns_zones', fk: 'tenant_id', title: 'DNS ゾーン' },
@@ -69,7 +76,7 @@ export const resources: Record<string, Resource> = {
     table: 'devices', title: 'デバイス', label: byName,
     fields: [
       name,
-      ref('site_id', 'サイト', 'sites', true),
+      { ...ref('site_id', 'サイト', 'sites', true), scope: tenant },
       ref('tenant_id', 'テナント', 'tenants'),
       ref('device_type_id', '種別', 'device_types'),
       { key: 'serial', label: 'シリアル', type: 'text' },
@@ -85,7 +92,7 @@ export const resources: Record<string, Resource> = {
       desc,
     ],
     related: [
-      { table: 'vms', fk: 'device_id', title: 'VM' },
+      { table: 'vms', fk: 'device_id', title: 'VM / LXC' },
       { table: 'interfaces', fk: 'device_id', title: 'インターフェース' },
       { table: 'containers', fk: 'device_id', title: 'コンテナ' },
       { table: 'apps', fk: 'device_id', title: 'アプリ' },
@@ -93,9 +100,10 @@ export const resources: Record<string, Resource> = {
     ],
   },
   vms: {
-    table: 'vms', title: 'VM', label: byName,
+    table: 'vms', title: 'VM / LXC', label: byName,
     fields: [
       name,
+      { key: 'kind', label: '種類', type: 'select', options: ['vm', 'lxc'], list: true },
       ref('device_id', 'デバイス', 'devices'),
       ref('tenant_id', 'テナント', 'tenants'),
       { key: 'status', label: '状態', type: 'select', options: status, list: true },
@@ -119,8 +127,8 @@ export const resources: Record<string, Resource> = {
     fields: [
       name,
       ref('tenant_id', 'テナント', 'tenants'),
-      ref('vm_id', 'VM', 'vms'),
-      ref('device_id', 'デバイス', 'devices'),
+      vm(tenant),
+      dev(tenant),
       { key: 'url', label: 'URL', type: 'text', list: true },
       // agent はこのプロセス名でコンテナ外のプロセスを照合する
       { key: 'process', label: 'プロセス', type: 'text', list: true },
@@ -149,9 +157,9 @@ export const resources: Record<string, Resource> = {
     table: 'containers', title: 'コンテナ', label: byName,
     fields: [
       name,
-      ref('vm_id', 'VM', 'vms'),
-      ref('device_id', 'デバイス', 'devices'),
-      ref('app_id', 'アプリ', 'apps'),
+      vm(),
+      dev(),
+      { ...ref('app_id', 'アプリ', 'apps'), scope: [{ by: 'vm_id' }, { by: 'device_id' }] },
       { key: 'image', label: 'イメージ', type: 'text', list: true },
       { key: 'state', label: '状態', type: 'text', list: true },
       { key: 'ports', label: 'ポート', type: 'json', list: true },
@@ -166,8 +174,8 @@ export const resources: Record<string, Resource> = {
     table: 'disks', title: '記憶媒体', label: byName,
     fields: [
       name,
-      ref('device_id', 'デバイス', 'devices'),
-      ref('vm_id', 'VM', 'vms'),
+      dev(),
+      vm(),
       { key: 'serial', label: 'シリアル', type: 'text' },
       { key: 'model', label: 'モデル', type: 'text', list: true },
       { key: 'size_gb', label: '容量 (GB)', type: 'number', list: true },
@@ -186,8 +194,8 @@ export const resources: Record<string, Resource> = {
     label: (r, refs) => `${(find(refs, 'devices', r.device_id) ?? find(refs, 'vms', r.vm_id))?.name ?? '?'}/${r.name}`,
     fields: [
       name,
-      ref('device_id', 'デバイス', 'devices'),
-      ref('vm_id', 'VM', 'vms'),
+      dev(),
+      vm(),
       { key: 'mac', label: 'MAC', type: 'text', list: true },
       { key: 'kind', label: '種類', type: 'text', list: true },
       desc,
@@ -215,7 +223,7 @@ export const resources: Record<string, Resource> = {
     table: 'prefixes', title: 'プレフィックス', label: (r) => r.prefix,
     fields: [
       { key: 'prefix', label: 'プレフィックス', type: 'text', required: true },
-      ref('site_id', 'サイト', 'sites'),
+      { ...ref('site_id', 'サイト', 'sites'), scope: tenant },
       ref('tenant_id', 'テナント', 'tenants'),
       { key: 'status', label: '状態', type: 'select', options: ipStatus, list: true },
       desc,
@@ -226,7 +234,10 @@ export const resources: Record<string, Resource> = {
     fields: [
       { key: 'address', label: 'アドレス', type: 'text', required: true },
       ref('tenant_id', 'テナント', 'tenants'),
-      ref('interface_id', 'インターフェース', 'interfaces'),
+      {
+        ...ref('interface_id', 'インターフェース', 'interfaces'),
+        scope: [{ by: 'tenant_id', get: (i, refs) => (find(refs, 'devices', i.device_id) ?? find(refs, 'vms', i.vm_id))?.tenant_id }],
+      },
       { key: 'status', label: '状態', type: 'select', options: [...ipStatus, 'dhcp'], list: true },
       desc,
     ],

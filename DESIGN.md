@@ -181,14 +181,14 @@ type Resource = {
 |---|---|
 | `/` | 各リソースの件数とリンク。agent 未受信(`containers.state='absent'`)の数も出す |
 | `/r/$table` | 一覧。`list: true` の列、検索ボックス(`q`)、URL の search params をそのままフィルタとして API に渡す(例 `/r/vms?device_id=…`)。「新規」ボタン。ref 列は参照先の label で表示。参照先一覧は loader でまとめて取得(規模が小さい前提、全件取得でよい) |
-| `/r/$table/new` | 作成フォーム。search params を初期値にする(子一覧の「追加」から親 id を渡す) |
+| `/r/$table/new` | 作成フォーム。search params を初期値にする(子一覧の「追加」から親 id を渡す)。`back=/r/{table}/{id}#{見出し}` があれば作成後と「戻る」でそこへ戻る(子一覧の「追加」と空き IP が付ける。この形以外は無視)。「続けて追加」にチェックすると、作成後も参照・選択肢を残して名前などを空にし、先頭の項目へフォーカスする |
 | `/r/$table/$id` | 詳細 + 編集フォーム(同一画面、保存ボタン)+ 削除(confirm)。`related` の子一覧(各行は詳細へのリンク、「追加」リンクは `/r/{child}/new?{fk}={id}`)。devices/vms では `agent_token` の横に「生成」ボタン(`crypto.randomUUID()` をセット)。containers は compose_project ごとにグループ表示。prefixes では `/api/prefixes/{id}/ips` の結果で 使用率バー(used/size)・子プレフィックス・IP 一覧・空き IP(クリックで `/r/ip_addresses/new?address=…`) |
 | `/topology` | 物理トポロジー図。ノード = devices と vms(vm は親 device のグループノード内、`parentId`)。エッジ = links(interface の所有者ノード同士、ラベル `ifA ⇄ ifB`)。クリックで詳細へ |
 | `/hierarchy` | 階層図。Site → Device → VM → Container(App 名を container ラベルに付記)。コンテナを持たない App(バイナリ等で直接動くもの)は VM の下に App ノードとして出す。TB レイアウト |
 
 図は `@dagrejs/dagre` で配置し、`src/components/Graph.tsx` が 1 枚の canvas に描く(数百ノードを DOM で描くとメモリを食うため)。画面外は描かず、倍率 0.35 未満では文字・アイコンを省く。ドラッグで移動、ホイールでズーム、クリックで詳細、矢印キーでノード移動(読み上げ用の aria-live あり)、ミニマップ。`Graph` 1 つに nodes/edges を渡す。両図ともデータは汎用 GET で取ってクライアントで組み立てる(専用 API は作らない)。
 
-フォーム部品: `ref` は参照先一覧を label 付き `<select>`(空 = null)、`json` は textarea に JSON 文字列、`number` は空なら null。送信前に `required` を確認。
+フォーム部品: `ref` は参照先一覧を検索付きコンボボックス(空 = null)。`scope` を持つ `ref` は他の入力(例: テナント)が入っていれば一致する候補だけ出し、候補を選ぶと空の親を埋め、親を変えて合わなくなった値は外す(apps の VM/デバイス・devices と prefixes のサイトはテナント、IP のインターフェースは持ち主のテナント、containers のアプリはホスト)。`excl` を持つ vm_id / device_id は片方を選ぶともう片方を外す。`json` は textarea に JSON 文字列、`number` は空なら null。送信前に `required` を確認。
 
 スタイル: `src/styles.css` に最小限(テーブル、フォーム、ナビ、赤字エラー)。CSS フレームワークは入れない。左ナビに全リソースと 2 つの図へのリンク。
 
@@ -292,3 +292,8 @@ disks (name text not null,                       -- /dev/sda, nvme0n1 など(手
 - `server/migrations/0006_app_deps.sql`: `app_deps (app_id → apps not null, depends_on_id → apps not null, kind text not null default 'db' check (kind in ('db','backend','auth','cache','queue','other')), unique(app_id, depends_on_id), check (app_id <> depends_on_id))`。apps 削除で cascade。汎用 CRUD の対象テーブルに追加。
 - web: リソース `app_deps`(タイトル「アプリ依存」、表示名 `依存元 → 依存先`)。apps の related に「依存先」(fk app_id)と「依存元」(fk depends_on_id)。
 - 階層図: 依存元・依存先アプリの入口(ポートを公開しているコンテナ → 先頭コンテナ → App ノード)同士を破線で結び、kind をラベルにする。破線はノード右側の接続点から出入りし、レイアウト(dagre)には使わない。普段は隠し、アプリのノード(コンテナ・アプリ)にホバー/フォーカスしたときだけそのアプリの破線を出す。凡例の「アプリ依存」ボタンで全表示に切り替え、全表示では線ごとに右へ出る幅をずらして重ならないようにする。
+
+## VM と LXC の区別
+
+- `server/migrations/0010_vm_kind.sql`: `vms.kind text not null default 'vm' check (kind in ('vm','lxc'))`。LXC(システムコンテナ)は OS・IP・アプリを持つので VM と同じ表に入れる。Docker コンテナは従来どおり containers。
+- web: vms のタイトルを「VM / LXC」にし、フォームと一覧に「種類」。一覧は `/r/vms?kind=lxc` で絞り込める。階層図・トポロジー図のノード 2 行目に `VM` / `LXC`(GNode の `kind`)を出す。

@@ -25,9 +25,9 @@ export const Route = createFileRoute('/r/$table/$id')({
 
 const H2 = 'flex items-center gap-2.5 text-sm font-semibold text-ink'
 
-function Section({ title, icon, actions, children }: { title: React.ReactNode; icon?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
+function Section({ id, title, icon, actions, children }: { id?: string; title: React.ReactNode; icon?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="card overflow-hidden">
+    <section id={id} className="card scroll-mt-4 overflow-hidden">
       <div className="flex items-center gap-3 border-b border-line px-5 py-3">
         <h2 className={H2}>{icon}{title}</h2>
         {actions && <div className="ml-auto">{actions}</div>}
@@ -38,6 +38,7 @@ function Section({ title, icon, actions, children }: { title: React.ReactNode; i
 }
 
 function Ipam({ ipam, all }: { ipam: any; all: Record<string, any[]> }) {
+  const { id } = Route.useParams()
   const pct = ipam.size ? (ipam.used / ipam.size) * 100 : 0
   const bar = pct >= 90 ? 'from-rose-500 to-rose-400' : pct >= 70 ? 'from-amber-500 to-amber-400' : 'from-indigo-500 to-violet-500'
   const Stat = ({ label, value }: { label: string; value: React.ReactNode }) => (
@@ -70,11 +71,11 @@ function Ipam({ ipam, all }: { ipam: any; all: Record<string, any[]> }) {
         <h3 className="px-5 pt-4 pb-1 text-xs font-semibold tracking-wider text-faint uppercase">IP アドレス</h3>
         <Table res={resources.ip_addresses} rows={ipam.ips} all={all} />
       </div>
-      <div className="border-t border-line px-5 py-4">
+      <div id="free-ips" className="scroll-mt-4 border-t border-line px-5 py-4">
         <h3 className="mb-2.5 text-xs font-semibold tracking-wider text-faint uppercase">空き IP — クリックで割り当て</h3>
         <div className="flex flex-wrap gap-1.5">
           {ipam.available.map((a: string) => (
-            <Link key={a} to="/r/$table/new" params={{ table: 'ip_addresses' }} search={{ address: a }} className="group inline-flex items-center gap-1 rounded-md border border-dashed border-line bg-subtle/50 px-2 py-1 font-mono text-xs text-muted transition hover:border-solid hover:border-accent hover:bg-accent/10 hover:text-accent-ink">
+            <Link key={a} to="/r/$table/new" params={{ table: 'ip_addresses' }} search={{ address: a, back: `/r/prefixes/${id}#free-ips` }} className="group inline-flex items-center gap-1 rounded-md border border-dashed border-line bg-subtle/50 px-2 py-1 font-mono text-xs text-muted transition hover:border-solid hover:border-accent hover:bg-accent/10 hover:text-accent-ink">
               <Plus className="size-3 opacity-40 group-hover:opacity-100" />{a}
             </Link>
           ))}
@@ -196,12 +197,14 @@ function Detail() {
             ? Object.entries(rows.reduce((m: Record<string, any[]>, r: any) => ((m[r.compose_project ?? ''] ??= []).push(r), m), {}))
             : [['', rows] as const]
           const I = RES_ICON[rel.table]
+          const anchor = `rel-${rel.table}-${rel.fk}`
           return (
             <Section
-              key={rel.table + rel.fk}
+              key={anchor}
+              id={anchor}
               icon={<I className="size-4 text-accent" />}
               title={<>{rel.title}<Count n={rows.length} /></>}
-              actions={<Link to="/r/$table/new" params={{ table: rel.table }} search={{ [rel.fk]: id }} className="btn btn-sm"><Plus className="size-3.5" />追加</Link>}
+              actions={<Link to="/r/$table/new" params={{ table: rel.table }} search={{ [rel.fk]: id, back: `/r/${table}/${id}#${anchor}` }} className="btn btn-sm"><Plus className="size-3.5" />追加</Link>}
             >
               {!rows.length && <p className="px-5 py-6 text-center text-sm text-faint">まだありません</p>}
               {groups.map(([p, rs]) => (rs as any[]).length > 0 && (

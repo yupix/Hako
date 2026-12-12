@@ -15,7 +15,7 @@ function Topology() {
       const type = all.device_types.find((t) => t.id === d.device_type_id)
       return { id: d.id, label: d.name, table: 'devices', status: d.status, sub: type ? resources.device_types.label(type, all) : d.os, icon: rowIcon('devices', d) ?? rowIcon('device_types', type) }
     }),
-    ...all.vms.map((v) => ({ id: v.id, label: v.name, table: 'vms', status: v.status, sub: v.os, icon: rowIcon('vms', v), parentId: all.devices.some((d) => d.id === v.device_id) ? v.device_id : undefined })),
+    ...all.vms.map((v) => ({ id: v.id, label: v.name, table: 'vms', kind: v.kind.toUpperCase(), status: v.status, sub: v.os, icon: rowIcon('vms', v), parentId: all.devices.some((d) => d.id === v.device_id) ? v.device_id : undefined })),
   ]
   const edges = all.links.map((l) => {
     const a = ifs.get(l.a_interface_id)
